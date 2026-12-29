@@ -3,8 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Yummy Diary 🌸</title>
-<meta name="claude:search" content="Kawaii Indonesian diet tracker with food photo calorie estimate (take a picture of your meal), date-by-date history, daily/weekly/monthly stats, protein/carbs/fat tracking, exercise log, weight tracking and monthly weight loss target.">
+<title>Yummy Diary</title>
+<meta name="theme-color" content="#C5B4E3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Yummy Diary">
+<meta name="description" content="Diet tracker lucu: kalori, makro, olahraga, berat badan, foto makanan, dan saran AI.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 :root{--mint:#A8E6CF;--lav:#C5B4E3;--peach:#FFD3B6;--blush:#FFB3C6;--yel:#FFF3B0;--bg:#F7F3FF;--card:#fff;--t:#3D2C5E;--tl:#9B8BB4;--red:#FF6B9D;--grn:#6BCFA0;--sh:0 4px 20px rgba(90,60,150,.10);--r:20px;--rs:12px}
@@ -198,6 +206,12 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--t);min-hei
 .qty-row{justify-content:center}
 .qty-inp{width:110px;border:2px solid #E8E0FF;border-radius:var(--rs);padding:8px;text-align:center;font-family:inherit;font-size:18px;font-weight:900;color:var(--t);background:var(--bg);outline:none}
 .sync{font-size:10px;font-weight:800;color:var(--tl);margin-top:2px}
+/* PWA extras */
+textarea.tgt-inp{resize:vertical;font-family:inherit;min-height:70px}
+.tgt-save.alt{background:var(--bg);color:var(--t);box-shadow:none;margin-top:8px}
+.tgt-card .ph-note{text-align:left;margin:0 0 12px;line-height:1.5}
+.tgt-card .ph-status{margin-top:10px;word-break:break-word}
+input[type=file].tgt-inp{padding:8px;font-size:12px}
 </style>
 </head>
 <body>
@@ -328,6 +342,26 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--t);min-hei
   🥩 Protein: ~60g (25%) — jaga massa otot<br>
   🍚 Karbo: ~120g (50%) — energi harian<br>
   🧈 Lemak: ~26g (25%) — hormon & vitamin
+</div>
+
+<div class="tgt-card" id="aiCard">
+  <h3>🤖 Pengaturan AI</h3>
+  <div class="ph-note">Untuk Foto Makanan dan Saran AI. Isi alamat server Cloudflare Worker-mu dan kode akses yang kamu buat. Data ini hanya tersimpan di perangkat ini.</div>
+  <div class="tgt-row"><label class="tgt-label">Alamat server AI</label><input class="tgt-inp" id="aiUrl" type="url" placeholder="https://yummy-ai.namamu.workers.dev" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
+  <div class="tgt-row"><label class="tgt-label">Kode akses</label><input class="tgt-inp" id="aiCode" type="password" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
+  <button class="tgt-save" onclick="saveAi()">💾 Simpan &amp; Tes Koneksi</button>
+  <div class="ph-status" id="aiTest"></div>
+</div>
+
+<div class="tgt-card" id="bkCard">
+  <h3>💾 Cadangan Data</h3>
+  <div class="ph-note">Semua catatanmu tersimpan di perangkat ini saja. Ekspor cadangan secara berkala, misalnya seminggu sekali, supaya aman kalau aplikasi terhapus atau ganti HP.</div>
+  <button class="tgt-save" onclick="exportData()">⬆️ Ekspor / Bagikan Cadangan</button>
+  <button class="tgt-save alt" onclick="copyData()">📋 Salin Data ke Clipboard</button>
+  <div class="tgt-row" style="margin-top:14px"><label class="tgt-label">Impor dari file cadangan</label><input class="tgt-inp" id="impFile" type="file" accept=".json,application/json" onchange="importFile(this)"/></div>
+  <div class="tgt-row"><label class="tgt-label">Atau tempel data cadangan</label><textarea class="tgt-inp" id="impText" rows="3" placeholder="Tempel isi cadangan di sini"></textarea></div>
+  <button class="tgt-save alt" onclick="importText()">⬇️ Impor dari Teks</button>
+  <div class="ph-status" id="bkMsg"></div>
 </div>
 </div>
 
@@ -877,6 +911,7 @@ function renderWtHistory(){
 
 // Target
 function renderTarget(){
+  renderAiCfg();
   document.getElementById('tgtCal').value=S.goal;
   document.getElementById('tgtP').value=S.macroGoals.p;
   document.getElementById('tgtC').value=S.macroGoals.c;
@@ -999,14 +1034,10 @@ async function analyzePhoto(){
   document.getElementById('phResults').innerHTML='';
   ['phTotal','phNote','phAdd'].forEach(id=>document.getElementById(id).style.display='none');
   document.getElementById('phRetry').style.display='none';
-  phStatus('🔍 Claude lagi melihat makananmu…');
-  const sample=await getSample();
-  if(!sample){phStatus('Fitur foto hanya jalan kalau halaman ini dibuka lewat Claude.');return;}
-  const lim=await sample.limits().catch(()=>null);
-  if(!lim||!lim.images){phStatus('Fitur foto belum aktif di tampilan ini.');return;}
+  phStatus('🔍 AI lagi melihat makananmu…');
   const ctl=phCtl=new AbortController();
   try{
-    const data=await sample.json(PH_PROMPT,{images:[phBlob],cache:false,signal:ctl.signal});
+    const data=await aiJson(PH_PROMPT,phBlob,ctl.signal);
     const arr=Array.isArray(data)?data:[];
     const num=v=>{v=parseFloat(v);return isFinite(v)&&v>=0?Math.min(v,5000):0;};
     phItems=arr.slice(0,8).map(x=>({n:String((x&&x.nama)||'Makanan').slice(0,60),porsi:String((x&&x.porsi)||'1 porsi').slice(0,60),k:Math.round(num(x&&x.kkal)),k0:Math.round(num(x&&x.kkal)),p0:num(x&&x.protein),c0:num(x&&x.karbo),f0:num(x&&x.lemak),on:true}));
@@ -1016,7 +1047,7 @@ async function analyzePhoto(){
     document.getElementById('phRetry').style.display='block';
   }catch(e){
     if(e&&e.code==='cancelled')return;
-    phStatus(phCopy(e&&e.code));document.getElementById('phRetry').style.display='block';
+    phStatus(aiCopy(e&&e.code));document.getElementById('phRetry').style.display='block';
   }
 }
 function phScale(it){return it.k0>0?it.k/it.k0:1;}
@@ -1076,15 +1107,13 @@ async function askAdvice(){
   const data=buildAdvice();
   const note=t=>{box.innerHTML='<div class="adv-card"><div class="ph-status" id="advMsg"></div></div>';document.getElementById('advMsg').textContent=t;};
   if(!data.hari.some(r=>r.jumlahItem>0)){note('Belum ada catatan makan di periode ini. Catat dulu ya 🌸');return;}
-  note('💭 Claude lagi menganalisis catatanmu…');
-  const sample=await getSample();
-  if(!sample){note('Saran AI hanya jalan kalau halaman ini dibuka lewat Claude.');return;}
+  note('💭 AI lagi menganalisis catatanmu…');
   if(advCtl)advCtl.abort();
   const ctl=advCtl=new AbortController(),key=advKey(data);
   try{
-    const r=await sample.json(ADV_PROMPT+JSON.stringify(data),{signal:ctl.signal,cache:false});
+    const r=await aiJson(ADV_PROMPT+JSON.stringify(data),null,ctl.signal);
     if(r&&typeof r==='object'&&!Array.isArray(r)){advCache[key]=r;showAdvice();}else note('Hasilnya kurang rapi. Coba lagi ya.');
-  }catch(e){if(e&&e.code==='cancelled')return;note(advCopy(e&&e.code));}
+  }catch(e){if(e&&e.code==='cancelled')return;note(aiCopy(e&&e.code));}
 }
 function showAdvice(){
   const box=document.getElementById('adviceBox');if(!box)return;
@@ -1175,6 +1204,101 @@ async function initCloud(){
   }catch(e){setSync('⚠️ Gagal memuat data akun, mencoba lagi…');setTimeout(initCloud,10000);}
 }
 document.addEventListener('visibilitychange',()=>{save();});
+
+// ===== AI: Claude (di dalam Claude) atau server Worker (aplikasi sendiri) =====
+function aiCopy(c){return({not_configured:'AI belum diatur. Buka tab 🎯 Target, lalu isi Pengaturan AI (alamat server dan kode akses).',bad_code:'Kode akses salah. Cek lagi di tab 🎯 Target → Pengaturan AI.',network:'Tidak bisa terhubung ke server AI. Cek internet dan alamat servernya.',upstream_error:'Server AI atau kunci Gemini bermasalah. Coba lagi nanti.',rate_limited:'Batas pemakaian AI tercapai. Coba lagi nanti ya.',not_granted:'Izin ke Claude belum diberikan.',invalid_json:'Hasilnya kurang rapi. Coba lagi ya.',empty_completion:'Tidak ada hasil. Coba lagi.',image_rejected:'Foto ditolak, coba foto lain.',too_large:'Foto terlalu besar. Coba foto lain.',refused:'Permintaan ini tidak bisa diproses. Coba foto lain.',sampling_disabled:'Fitur ini belum tersedia di akunmu.',images_unavailable:'Fitur foto belum aktif di tampilan ini.',session_expired:'Sesi habis, silakan masuk lagi.',server_not_configured:'Server AI belum lengkap pengaturannya (kunci atau kode akses di Cloudflare).'})[c]||'Gagal. Coba lagi ya.';}
+function getAiCfg(){try{const o=JSON.parse(localStorage.getItem('yummy_ai')||'{}');return{url:String(o.url||''),code:String(o.code||'')};}catch(e){return{url:'',code:''};}}
+function parseJsonLoose(t){
+  t=String(t||'').trim();
+  try{return JSON.parse(t);}catch(e){}
+  const f=t.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if(f){try{return JSON.parse(f[1].trim());}catch(e){}}
+  const a=t.search(/[\[{]/),b=Math.max(t.lastIndexOf(']'),t.lastIndexOf('}'));
+  if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1));}catch(e){}}
+  throw{code:'invalid_json'};
+}
+function blobToB64(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej({code:'image_rejected'});r.readAsDataURL(b);});}
+async function viaWorker(prompt,blob,signal){
+  const cfg=getAiCfg();
+  if(!cfg.url||!cfg.code)throw{code:'not_configured'};
+  const image=blob?await blobToB64(blob):null;
+  let res;
+  try{res=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'application/json','X-Access-Code':cfg.code},body:JSON.stringify({prompt,image,mime:'image/jpeg'}),signal});}
+  catch(e){if(e&&e.name==='AbortError')throw{code:'cancelled'};throw{code:'network'};}
+  let data=null;try{data=await res.json();}catch(e){}
+  if(!res.ok){
+    const c=data&&data.error;
+    throw{code:c||(res.status===429?'rate_limited':'upstream_error'),detail:data&&data.detail};
+  }
+  return parseJsonLoose(data&&data.text);
+}
+async function aiJson(prompt,blob,signal){
+  const s=(window.claude&&claude.use)?await getSample():null;
+  if(s){
+    const o={cache:false,signal};
+    if(blob){const l=await s.limits().catch(()=>null);if(!l||!l.images)throw{code:'images_unavailable'};o.images=[blob];}
+    return await s.json(prompt,o);
+  }
+  return await viaWorker(prompt,blob,signal);
+}
+function renderAiCfg(){const c=getAiCfg();const u=document.getElementById('aiUrl'),k=document.getElementById('aiCode');if(u&&!u.value)u.value=c.url;if(k&&!k.value)k.value=c.code;}
+async function saveAi(){
+  const url=document.getElementById('aiUrl').value.trim(),code=document.getElementById('aiCode').value.trim();
+  const msg=document.getElementById('aiTest');
+  if(!/^https:\/\/\S+$/.test(url)||!code){msg.textContent='Isi alamat server (diawali https://) dan kode akses.';return;}
+  try{localStorage.setItem('yummy_ai',JSON.stringify({url,code}));}catch(e){msg.textContent='Penyimpanan perangkat ditolak, pengaturan tidak bisa disimpan.';return;}
+  msg.textContent='Menguji koneksi…';
+  try{
+    const r=await aiJson('Balas hanya dengan JSON ini: {"ok":true}',null);
+    msg.textContent=(r&&r.ok)?'✅ Tersambung! AI siap dipakai.':'⚠️ Tersambung, tapi balasannya aneh. Coba tes lagi.';
+  }catch(e){msg.textContent='❌ '+aiCopy(e&&e.code)+(e&&e.detail?' ('+e.detail+')':'');}
+}
+
+// ===== Cadangan data =====
+function bk(t){const el=document.getElementById('bkMsg');if(el)el.textContent=t;}
+function backupJson(){return JSON.stringify({app:'yummy-diary',v:1,exportedAt:new Date().toISOString(),data:S});}
+async function exportData(){
+  const json=backupJson(),name='yummy-diary-'+todayKey()+'.json';
+  try{
+    const f=new File([json],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Cadangan Yummy Diary'});bk('Cadangan dibagikan ✅');return;}
+  }catch(e){if(e&&e.name==='AbortError')return;}
+  try{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;
+    document.body.appendChild(a);a.click();a.remove();bk('Cadangan diunduh ✅');
+  }catch(e){bk('Gagal ekspor. Coba tombol Salin Data.');}
+}
+async function copyData(){
+  try{await navigator.clipboard.writeText(backupJson());bk('Data disalin ✅ Tempel ke Catatan atau pesan untuk disimpan.');}
+  catch(e){bk('Gagal menyalin. Coba tombol Ekspor.');}
+}
+function applyImport(txt){
+  let o;try{o=JSON.parse(txt);}catch(e){bk('Itu bukan file cadangan yang valid.');return;}
+  const d=o&&o.app==='yummy-diary'?o.data:null;
+  if(!d||typeof d!=='object'||!d.history||typeof d.history!=='object'||Array.isArray(d.history)){bk('Isi cadangan tidak dikenali.');return;}
+  if(!confirm('Timpa semua data di perangkat ini dengan cadangan?'))return;
+  const hist={};
+  for(const k of Object.keys(d.history)){
+    const v=d.history[k];
+    if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&v&&Array.isArray(v.log))hist[k]={log:v.log,exLog:Array.isArray(v.exLog)?v.exLog:[]};
+  }
+  S=Object.assign({goal:950,targetWeight:55.7,startWeight:59,monthlyLoss:2,macroGoals:{p:60,c:120,f:26},weights:[]},d,{history:hist});
+  if(!Array.isArray(S.weights))S.weights=[];
+  if(!S.macroGoals||typeof S.macroGoals!=='object')S.macroGoals={p:60,c:120,f:26};
+  S.goal=+S.goal||950;S.targetWeight=+S.targetWeight||55.7;S.startWeight=+S.startWeight||59;S.monthlyLoss=+S.monthlyLoss||2;
+  advCache={};viewDate=todayKey();
+  save();render();renderTarget();bk('Cadangan dipulihkan ✅');
+}
+function importFile(inp){
+  const f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  const r=new FileReader();r.onload=()=>applyImport(String(r.result));r.onerror=()=>bk('File tidak bisa dibaca.');r.readAsText(f);
+}
+function importText(){
+  const t=document.getElementById('impText');if(!t||!t.value.trim()){bk('Tempel dulu isi cadangannya.');return;}
+  applyImport(t.value.trim());
+}
+
+if('serviceWorker' in navigator)window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});
 
 // Init
 load();snapshotSeen();render();
