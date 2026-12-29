@@ -1,0 +1,17 @@
+{
+  "name": "Yummy Diary",
+  "short_name": "Yummy Diary",
+  "description": "Diet tracker lucu: kalori, makro, olahraga, berat badan, foto makanan, dan saran AI.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F3FF",
+  "theme_color": "#C5B4E3",
+  "lang": "id",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
